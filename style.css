@@ -272,3 +272,18 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .sidecmp>div.win{border-color:var(--gold)}
 .sidecmp small b,.sidecmp .small b{font-size:inherit}
 @media(max-width:600px){.lvg{grid-template-columns:1fr 1fr}.lg-h:first-child{display:none}.lg-name{grid-column:1/-1;border-bottom:0;padding-bottom:0}.lc-span{grid-column:1/-1}}
+
+/* 試合展開 */
+.pist .pw{display:grid;grid-template-columns:6em auto 1fr;gap:10px;align-items:baseline;padding:4px 0}
+.pist .pw b{font:700 30px "Chakra Petch"}
+.callout{background:var(--panel2);border-left:4px solid var(--gold);border-radius:4px;padding:10px 14px;font-size:14px;margin-bottom:12px}
+.callout b{font-family:"Chakra Petch";font-size:17px}
+.hbar.half.th{outline:1px solid var(--gold);border-radius:4px;padding:2px 4px}
+.detail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.detail>div{display:grid;gap:2px;background:var(--panel2);border-radius:6px;padding:10px}
+@media(max-width:600px){.detail{grid-template-columns:1fr 1fr}}
+table.score td{min-width:30px;padding:5px 1px;font-size:12px;cursor:pointer}
+table.score td.rare{opacity:.35}
+table.score td.sel{outline:2px solid var(--gold);outline-offset:-2px}
+table.score th.corner{font-size:10px;white-space:nowrap}
+.scn2{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}

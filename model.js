@@ -4,7 +4,9 @@ const RN={D:"デュエリスト",I:"イニシエーター",C:"コントローラ
 const RS={D:"デュエ",I:"イニシ",C:"コントロ",S:"センチ","?":"—"};
 const RORD=["D","I","C","S","?"];
 const ALL_MAPS=["Abyss","Ascent","Bind","Breeze","Corrode","Fracture","Haven","Icebox","Lotus","Pearl","Split","Summit","Sunset"];
-const DEF={pool:["Abyss","Bind","Corrode","Haven","Lotus","Sunset","Summit"],welo:0.25,wmap:0.25,wrnd:0.10,wply:0.20,wloc:0.20,inf:0.6,n:10000,pmax:40,ns:30,k:4};
+const DEF={pool:["Abyss","Bind","Corrode","Haven","Lotus","Sunset","Summit"],welo:0.25,wmap:0.25,wrnd:0.10,wply:0.20,wloc:0.20,inf:0.6,n:10000,pmax:40,ns:30,k:4,hl:180};
+// 最近の試合ほど重くする：半減期 SET.hl 日（0 なら重みなし）
+const recW=date=>{if(!SET.hl||!D)return 1;const days=(Date.parse(D.updated)-Date.parse(date))/864e5;return Math.pow(0.5,Math.max(0,days)/SET.hl)};
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -36,13 +38,13 @@ function prepare(){
 }
 const pname=p=>D.players[p]||("#"+p);
 function playerStat(pid){
-  const key=pid+"|"+SET.pmax;if(PSTAT[key])return PSTAT[key];
+  const key=pid+"|"+SET.pmax+"|"+SET.hl;if(PSTAT[key])return PSTAT[key];
   const rows=(D.byPlayer[pid]||[]).slice(0,SET.pmax);
-  let w=0,r=0,fk=0,fd=0,cl=0,cln=0,k=0,d=0;const roles={},ags={},X=[0,0,0,0,0,0,0];
-  for(const x of rows){const rd=x[14]||1;w+=rd;r+=x[4]*rd;k+=x[6];d+=x[7];fk+=x[10];fd+=x[11];cl+=x[12];cln+=x[13];for(let j=0;j<7;j++)X[j]+=x[15+j]||0;const ro=ROLE[x[3]]||"?";roles[ro]=(roles[ro]||0)+1;ags[x[3]]=(ags[x[3]]||0)+1}
+  let w=0,r=0,fk=0,fd=0,cl=0,cln=0,k=0,d=0;const roles={},ags={},X=[0,0,0,0,0,0,0],XR=[0,0,0,0,0,0,0];
+  for(const x of rows){const wt=recW(D.maps[x[0]][1]),rd=(x[14]||1)*wt;w+=rd;r+=x[4]*rd;k+=x[6]*wt;d+=x[7]*wt;fk+=x[10]*wt;fd+=x[11]*wt;cl+=x[12]*wt;cln+=x[13];for(let j=0;j<7;j++){X[j]+=(x[15+j]||0)*wt;XR[j]+=x[15+j]||0}const ro=ROLE[x[3]]||"?";roles[ro]=(roles[ro]||0)+1;ags[x[3]]=(ags[x[3]]||0)+1}
   const role=Object.keys(roles).sort((a,b)=>roles[b]-roles[a])[0]||"?";
   const ag=Object.keys(ags).sort((a,b)=>ags[b]-ags[a]).slice(0,2);
-  const st={x:X,n:rows.length,rounds:w,r:w?r/w:null,kd:d?k/d:null,fkpr:w?fk/w:0,fdpr:w?fd/w:0,fk,fd,clpr:w?cl/w:0,cln,role,ag,last:rows[0]?D.maps[rows[0][0]][1]:null};
+  const st={x:X,xr:XR,n:rows.length,rounds:w,r:w?r/w:null,kd:d?k/d:null,fkpr:w?fk/w:0,fdpr:w?fd/w:0,fk,fd,clpr:w?cl/w:0,cln,role,ag,last:rows[0]?D.maps[rows[0][0]][1]:null};
   return PSTAT[key]=st;
 }
 // チームの直近Nシリーズで、選んだ選手がk人以上出たマップ
@@ -54,12 +56,12 @@ function teamRecords(team,lineup){
       const mine=(PMAP[i]||[]).filter(r=>r[2]===side).map(r=>r[1]);
       const hit=mine.filter(p=>set.has(p)).length;
       const o=1-side,S=[[m[5],m[7],m[8],m[9]],[m[6],m[10],m[11],m[12]]];
-      out.push({i,side,map:m[2],date:m[1],win:S[side][0]>S[o][0],aw:S[side][1],al:S[o][2],dw:S[side][2],dl:S[o][1],hit});
+      out.push({i,side,wt:recW(m[1]),map:m[2],date:m[1],win:S[side][0]>S[o][0],aw:S[side][1],al:S[o][2],dw:S[side][2],dl:S[o][1],hit});
     }
   }
   return out;
 }
-function agg(recs){const a={g:0,w:0,aw:0,al:0,dw:0,dl:0};for(const r of recs){a.g++;a.w+=r.win;a.aw+=r.aw;a.al+=r.al;a.dw+=r.dw;a.dl+=r.dl}return a}
+function agg(recs){const a={g:0,n:0,w:0,aw:0,al:0,dw:0,dl:0};for(const r of recs){const t=r.wt??1;a.n++;a.g+=t;a.w+=r.win?t:0;a.aw+=r.aw*t;a.al+=r.al*t;a.dw+=r.dw*t;a.dl+=r.dl*t}return a}
 // 事前分布 prior に k 試合分寄せる（ベイズ縮小）
 function shrink(a,prior,k){return{
   mw:(a.w+k*prior.mw)/(a.g+k),
@@ -75,9 +77,9 @@ function teamModel(team,lineup){
   for(const m of new Set(recs.map(r=>r.map))){
     const fm=agg(filt.filter(r=>r.map===m)),am=agg(recs.filter(r=>r.map===m));
     const prior=shrink(am,teamS,3); // 全体でのそのマップ成績 → 絞り込み
-    per[m]={...shrink(fm,prior,3),gf:fm.g,ga:am.g};
+    per[m]={...shrink(fm,prior,3),gf:fm.n,ga:am.n};
   }
-  return{recs,nAll:all.g,nF:filt.length,series:Math.min(SET.ns,D.teams[team].series.length),teamS,per,get(m){return per[m]||{...teamS,gf:0,ga:0}}};
+  return{recs,nAll:all.n,nF:filt.length,series:Math.min(SET.ns,D.teams[team].series.length),teamS,per,get(m){return per[m]||{...teamS,gf:0,ga:0}}};
 }
 function lineupModel(ids){
   const ps=ids.map(p=>({pid:p,name:pname(p),...playerStat(p)}));
@@ -116,12 +118,12 @@ function model(t1,t2,maps,l1=LINEUP[1],l2=LINEUP[2]){
     const raw=(SET.welo*elo+SET.wmap*mapc+SET.wrnd*rnd+SET.wply*ply+SET.wloc*loc)/W;
     const p=0.5+(raw-0.5)*SET.inf;
     const mu=micro(S1.get(m),S2.get(m));
-    probs[m]={p,mapc,rnd,pA,pD,raw,atk:clamp(p+(pA-rnd)*SET.inf,0.03,0.97),def:clamp(p+(pD-rnd)*SET.inf,0.03,0.97),pis:mu.pis,conv:mu.conv,brk:mu.brk,mu,ga:a.ga,gb:b.ga,gfa:a.gf,gfb:b.gf};
+    probs[m]={p,mapc,rnd,pA,pD,raw,atk:clamp(p+(pA-rnd)*SET.inf,0.03,0.97),def:clamp(p+(pD-rnd)*SET.inf,0.03,0.97),pis:mu.pis,pisA:mu.pisA,pisD:mu.pisD,conv:mu.conv,brk:mu.brk,mu,ga:a.ga,gb:b.ga,gfa:a.gf,gfb:b.gf};
   }
   return{L1,L2,T1,T2,S1,S2,e1,e2,elo,ply,open,clutch,duel,loc,pairs,probs};
 }
 // 攻守を入れ替えながら1ラウンドずつ。12ラウンドで交代、12-12以降は1ラウンドごとに交代し2点差で決着
-function rp(pr,n,atk,prev){return n===1||n===13?pr.pis:n===2||n===14?(prev?pr.conv:pr.brk):atk?pr.atk:pr.def}
+function rp(pr,n,atk,prev){return n===1||n===13?(atk?pr.pisA??pr.pis:pr.pisD??pr.pis):n===2||n===14?(prev?pr.conv:pr.brk):atk?pr.atk:pr.def}
 function playMap(pr){
   let r1=0,r2=0,atk=Math.random()<0.5,n=0,prev=false;
   for(;;){
@@ -144,13 +146,13 @@ function series(t1,t2,bo){
 const topScores=(rec,n)=>Object.entries(rec).sort((a,b)=>b[1]-a[1]).slice(0,n);
 
 /* ---------- 局面データ（ラウンドログ） ---------- */
-const KK=k=>k==="pis"||k==="conv"||k==="brk"?12:/^st|^bx|^(pp|rt|ps|os)_[ABC]$/.test(k)?15:30;
+const KK=k=>/^pis/.test(k)||k==="conv"||k==="brk"?12:/^st|^bx|^(pp|rt|ps|os)_[ABC]$/.test(k)?15:30;
 function countRound(x,t,add,addN){
   const rn=x[1],isA=x[2]===t,s=isA?"a":"d",win=x[3]===t,seq=x[4],plant=x[5];
   const us=t===0?x[7]:x[8],th=t===0?x[8]:x[7];
   add("win_"+s,win);
   if(seq){const got=seq[0]!==String(t);add("fk_"+s,got);add((got?"wfk_":"wfd_")+s,win)}
-  if(rn===1||rn===13)add("pis",win);
+  if(rn===1||rn===13){add("pis",win);add("pis_"+s,win)}
   else if((rn===2||rn===14)&&x[13]>=0)add(x[13]===t?"conv":"brk",win);
   if(isA){add("pl",!!plant);add(plant?"pp":"np",win);if(plant&&plant!=="?")add("pp_"+plant,win)}
   else{add("opl",!!plant);add(plant?"rt":"hd",win);if(plant&&plant!=="?")add("rt_"+plant,win)}
@@ -163,8 +165,8 @@ function countRound(x,t,add,addN){
   for(const k of seen)add("st"+k,win);
 }
 function counts(recs){
-  const c={},add=(k,v)=>{const a=c[k]??=[0,0];a[0]+=v?1:0;a[1]++},addN=(k,w,n)=>{const a=c[k]??=[0,0];a[0]+=w;a[1]+=n};
-  for(const r of recs)for(const x of D.roundsOf[r.i]||[])countRound(x,r.side,add,addN);
+  let t=1;const c={},add=(k,v)=>{const a=c[k]??=[0,0];a[0]+=v?t:0;a[1]+=t},addN=(k,w,n)=>{const a=c[k]??=[0,0];a[0]+=w*t;a[1]+=n*t};
+  for(const r of recs){t=r.wt??1;for(const x of D.roundsOf[r.i]||[])countRound(x,r.side,add,addN)}
   return c;
 }
 let LGR={};
@@ -181,7 +183,7 @@ function sitStats(T){
 }
 function micro(A,B){
   const r=(X,k)=>X.r(k),h=(x,y)=>(x+1-y)/2;
-  return{pis:h(r(A,"pis"),r(B,"pis")),conv:h(r(A,"conv"),r(B,"brk")),brk:h(r(A,"brk"),r(B,"conv")),
+  return{pis:h(r(A,"pis"),r(B,"pis")),pisA:h(r(A,"pis_a"),r(B,"pis_d")),pisD:h(r(A,"pis_d"),r(B,"pis_a")),conv:h(r(A,"conv"),r(B,"brk")),brk:h(r(A,"brk"),r(B,"conv")),
     f_a:h(r(A,"fk_a"),r(B,"fk_d")),a_a:h(r(A,"wfk_a"),r(B,"wfd_d")),b_a:h(r(A,"wfd_a"),r(B,"wfk_d")),
     f_d:h(r(A,"fk_d"),r(B,"fk_a")),a_d:h(r(A,"wfk_d"),r(B,"wfd_a")),b_d:h(r(A,"wfd_d"),r(B,"wfk_a")),
     pl:(r(A,"pl")+r(B,"opl"))/2,pp:h(r(A,"pp"),r(B,"rt")),opl:(r(A,"opl")+r(B,"pl"))/2,rt:h(r(A,"rt"),r(B,"pp")),
@@ -223,15 +225,16 @@ const LEVERS=[
   {k:"rt",g:"spike",side:"d",n:"リテイク",d:"設置された後に取り返す",val:u=>u.rt,ap:(q,u,x)=>{q.def+=u.opl*x}},
   {k:"ff_a",g:"ff",side:"a",n:"フルバイの撃ち合い",d:"お互いフルバイのラウンド",val:u=>u.ff,ap:(q,u,x)=>{q.atk+=u.ffs*x}},
   {k:"ff_d",g:"ff",side:"d",n:"フルバイの撃ち合い",d:"お互いフルバイのラウンド",val:u=>u.ff,ap:(q,u,x)=>{q.def+=u.ffs*x}},
-  {k:"pis",g:"pis",side:"both",n:"ピストル",d:"1・13ラウンド目",val:u=>u.pis,ap:(q,u,x)=>{q.pis+=x}},
+  {k:"pis_a",g:"pis",side:"a",n:"ピストル",d:"攻撃側のピストル",val:u=>u.pisA,ap:(q,u,x)=>{q.pisA+=x}},
+  {k:"pis_d",g:"pis",side:"d",n:"ピストル",d:"防衛側のピストル",val:u=>u.pisD,ap:(q,u,x)=>{q.pisD+=x}},
   {k:"conv",g:"conv",side:"both",n:"ピストル後の連取",d:"ピストル勝利後の2・14ラウンド目",val:u=>u.conv,ap:(q,u,x)=>{q.conv+=x}},
 ];
-const LEVER_GROUPS=[["open","初動","ラウンド最初の撃ち合い（ファーストキル）"],["adv","有利展開の取り切り","ファーストキルを取ったラウンドを勝ち切る"],["back","不利からの逆転","先に1人落ちたラウンドを取り返す"],["spike","スパイク","攻撃＝ポストプラント／防衛＝リテイク"],["ff","フルバイの撃ち合い","お互いフルバイのラウンドの勝率"],["pis","ピストル","1・13ラウンド目（攻守共通）"],["conv","ピストル後の連取","2・14ラウンド目（攻守共通）"]];
+const LEVER_GROUPS=[["open","初動","ラウンド最初の撃ち合い（ファーストキル）"],["adv","有利展開の取り切り","ファーストキルを取ったラウンドを勝ち切る"],["back","不利からの逆転","先に1人落ちたラウンドを取り返す"],["spike","スパイク","攻撃＝ポストプラント／防衛＝リテイク"],["ff","フルバイの撃ち合い","お互いフルバイのラウンドの勝率"],["pis","ピストル","1・13ラウンド目"],["conv","ピストル後の連取","2・14ラウンド目（攻守共通）"]];
 const SIDE_LABEL={a:"攻撃",d:"防衛",both:"共通"};
 const lname=L=>L.side==="both"?L.n:`${L.n}（${SIDE_LABEL[L.side]}）`;
 // 攻撃／防衛のラウンド勝率そのものを動かす（どちらのサイドを伸ばすべきかの比較用）
 const SIDE_LEVERS={a:{k:"side_a",side:"a",n:"攻撃ラウンド全体",ap:(q,u,x)=>{q.atk+=x}},d:{k:"side_d",side:"d",n:"防衛ラウンド全体",ap:(q,u,x)=>{q.def+=x}}};
-function applyLever(pr,L,x){const q={...pr};L.ap(q,pr.mu,x);for(const k of["atk","def","pis","conv","brk"])q[k]=clamp(q[k],0.02,0.98);return q}
+function applyLever(pr,L,x){const q={...pr};L.ap(q,pr.mu,x);for(const k of["atk","def","pis","pisA","pisD","conv","brk"])q[k]=clamp(q[k],0.02,0.98);return q}
 function edgeEval(M,scope,bo,L,x){
   if(scope!=="series"){const q=L?applyLever(M.probs[scope],L,x):M.probs[scope];return mapWin(q)}
   const ps=(M.picks||pickMaps(M.probs,bo).picks).map(m=>mapWin(L?applyLever(M.probs[m],L,x):M.probs[m]));
@@ -318,3 +321,29 @@ function defaultLineup(team){
   return [...new Set([...ro,...subs,...rest,...extra])].slice(0,5);
 }
 let ALLP=[];
+
+/* ===== 試合展開（スコアごとの勝率） ===== */
+// スコア a-b（チームA視点）・直前のラウンドを取ったか pw から、マップを取る確率。startAtk = Aが攻撃スタートか
+function winFromFn(pr,startAtk){
+  const memo=new Map(),pa=pr.atk,pd=pr.def,ot=pa*pd/(pa*pd+(1-pa)*(1-pd));
+  const f=(a,b,pw)=>{
+    if(a>=13&&a-b>=2)return 1;if(b>=13&&b-a>=2)return 0;if(a>=12&&b>=12)return ot;
+    const key=a*100+b*2+(pw?1:0);if(memo.has(key))return memo.get(key);
+    const n=a+b,atk=n<12?startAtk:!startAtk,p=rp(pr,n+1,atk,pw);
+    const v=p*f(a+1,b,true)+(1-p)*f(a,b+1,false);memo.set(key,v);return v;
+  };
+  return f;
+}
+// 各スコアに到達する確率（前向き）。直前ラウンドの勝敗は合算
+function reachFn(pr,startAtk){
+  const R={"0,0,0":1},out={};
+  for(let n=0;n<24;n++){for(const k of Object.keys(R)){const [a,b,pw]=k.split(",").map(Number);if(a+b!==n)continue;const v=R[k];out[a+","+b]=(out[a+","+b]||0)+v;
+    if(a===13||b===13)continue;const atk=n<12?startAtk:!startAtk,p=rp(pr,n+1,atk,pw===1);
+    const k1=(a+1)+","+b+",1",k0=a+","+(b+1)+",0";R[k1]=(R[k1]||0)+v*p;R[k0]=(R[k0]||0)+v*(1-p)}}
+  return out;
+}
+// 前半12ラウンドの取得数の分布（チームA）
+function halfDist(pr,startAtk){let st={"0,0":1};for(let n=1;n<=12;n++){const nx={};for(const k in st){const [a,pw]=k.split(",").map(Number),p=rp(pr,n,startAtk,pw===1),v=st[k];nx[(a+1)+",1"]=(nx[(a+1)+",1"]||0)+v*p;nx[a+",0"]=(nx[a+",0"]||0)+v*(1-p)}st=nx}
+  const d=Array(13).fill(0);for(const k in st)d[+k.split(",")[0]]+=st[k];return d}
+// シリーズ途中（a-b）からの勝率
+function seriesFrom(ps,a,b,need){let st={[a+","+b]:1},w=0;for(const p of ps.slice(a+b)){const nx={};for(const k in st){const [x,y]=k.split(",").map(Number),v=st[k];if(x+1===need)w+=v*p;else nx[(x+1)+","+y]=(nx[(x+1)+","+y]||0)+v*p;if(y+1<need)nx[x+","+(y+1)]=(nx[x+","+(y+1)]||0)+v*(1-p)}st=nx}return w}

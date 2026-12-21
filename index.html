@@ -32,6 +32,7 @@
         <div class="mini-set">
           <label>直近<select id="nSeries"></select></label>
           <label>一致<select id="kMatch"><option value="3">3人+</option><option value="4">4人+</option><option value="5">5人</option></select></label>
+          <label title="最近の試合ほど重く見る（半減期）">重み<select id="hlSel"><option value="0">均等</option><option value="90">90日</option><option value="180">180日</option><option value="365">1年</option></select></label>
         </div>
       </div>
       <div class="side side-b">
@@ -46,6 +47,7 @@
   <a href="#overview" data-v="overview">概要</a>
   <a href="#maps" data-v="maps">マップとBAN</a>
   <a href="#edge" data-v="edge">勝ち筋</a>
+  <a href="#flow" data-v="flow">試合展開</a>
   <a href="#situ" data-v="situ">局面</a>
   <a href="#players" data-v="players">選手</a>
   <a href="#history" data-v="history">試合履歴</a>
@@ -57,6 +59,7 @@
   <section class="view" id="v-overview"></section>
   <section class="view" id="v-maps"></section>
   <section class="view" id="v-edge"></section>
+  <section class="view" id="v-flow"></section>
   <section class="view" id="v-situ"></section>
   <section class="view" id="v-players"></section>
   <section class="view" id="v-history"></section>

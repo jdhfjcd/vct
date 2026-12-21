@@ -1,6 +1,6 @@
 /* VCT Analyst — 画面まわり（計算は model.js） */
 {
-const TABS=["overview","maps","edge","situ","players","history","settings"];
+const TABS=["overview","maps","edge","flow","situ","players","history","settings"];
 const ST={a:"Paper Rex",b:"Fnatic",la:[],lb:[],bo:3,tab:"overview",who:0,scope:"plan",lev:{},vfix:[],vfirst:0,situ:"all"};
 let CTX=null,TIDN={},ELOH={};
 const sgn=(x,d=1)=>(x>=0?"+":"")+x.toFixed(d);
@@ -34,7 +34,7 @@ function pFull(pid){
   const trend=(D.byPlayer[pid]||[]).slice(0,20).map(x=>x[4]).reverse();
   const X=s.x||[0,0,0,0,0,0,0];
   return{...s,acs:w?acs/w:null,kast:w?kast/w:null,adr:w?adr/w:null,agents:Object.entries(ag).sort((a,b)=>b[1][0]-a[1][0]),maps:mp,trend,
-    wpa:s.rounds?X[6]/s.rounds*100:0,fkW:X[0]?X[1]/X[0]:null,fdW:X[2]?X[3]/X[2]:null,trd:X[4]?X[5]/X[4]:null,fkN:X[0],fdN:X[2]};
+    wpa:s.rounds?X[6]/s.rounds*100:0,fkW:X[0]?X[1]/X[0]:null,fdW:X[2]?X[3]/X[2]:null,trd:X[4]?X[5]/X[4]:null,fkN:(s.xr||X)[0],fdN:(s.xr||X)[2]};
 }
 function chipHtml(pid,side,i){const s=playerStat(pid),miss=!s.n;
   return `<button class="chip${miss?" warn":""}" type="button" data-side="${side}" data-i="${i}" title="${miss?"取得範囲に出場記録なし":"クリックで選手を変更"}"><span class="rl" title="${RN[s.role]}">${s.role==="?"?"–":s.role}</span>${esc(pname(pid))}<span class="rt">${s.r!=null?s.r.toFixed(2):"—"}</span></button>`}
@@ -47,7 +47,7 @@ function drawMatchup(){
   $("lineA").innerHTML=ST.la.map((p,i)=>chipHtml(p,"a",i)).join("");
   $("lineB").innerHTML=ST.lb.map((p,i)=>chipHtml(p,"b",i)).join("");
   document.querySelectorAll("#boSeg button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.bo===ST.bo));
-  $("nSeries").value=SET.ns;$("kMatch").value=SET.k;
+  $("nSeries").value=SET.ns;$("kMatch").value=SET.k;$("hlSel").value=SET.hl;
   $("muShort").textContent=`${ST.a} vs ${ST.b}・BO${ST.bo}`;
 }
 function openPicker(side,i){
@@ -105,7 +105,7 @@ function update(opts={}){
 function render(){
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+ST.tab));
   document.querySelectorAll("#tabs a").forEach(a=>a.dataset.v===ST.tab?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
-  ({overview:vOverview,maps:vMaps,edge:vEdge,situ:vSitu,players:vPlayers,history:vHistory,settings:vSettings})[ST.tab]();
+  ({overview:vOverview,maps:vMaps,edge:vEdge,flow:vFlow,situ:vSitu,players:vPlayers,history:vHistory,settings:vSettings})[ST.tab]();
 }
 
 /* ---------- 共通の部品 ---------- */
@@ -244,7 +244,7 @@ function vMaps(){
 }
 
 /* ---------- 勝ち筋 ---------- */
-function comboPr(pr,levs){let q={...pr};for(const L of LEVERS){const x=(levs[L.k]||0)/100;if(x){const mu=pr.mu;L.ap(q,mu,x)}}for(const k of["atk","def","pis","conv","brk"])q[k]=clamp(q[k],0.02,0.98);return q}
+function comboPr(pr,levs){let q={...pr};for(const L of LEVERS){const x=(levs[L.k]||0)/100;if(x){const mu=pr.mu;L.ap(q,mu,x)}}for(const k of["atk","def","pis","pisA","pisD","conv","brk"])q[k]=clamp(q[k],0.02,0.98);return q}
 function evalCombo(Mx,isA,scope,levs){
   if(scope!=="plan"){const q=comboPr(Mx.probs[scope],levs);return(mapDP(q,true).win+mapDP(q,false).win)/2}
   return seriesWin(CTX.plan.plays.map(pl=>{const q=comboPr(Mx.probs[pl.map],levs);if(pl.by===-1)return(mapDP(q,true).win+mapDP(q,false).win)/2;const aAtk=pl.side==="atk";return mapDP(q,isA?aAtk:!aAtk).win}),(ST.bo+1)/2);
@@ -317,6 +317,87 @@ function chainHtml(u,X){
   return atk+def+`<h3 class="sec">ピストルと経済</h3><div class="bars">${row("ピストル",u.pis)}${row("→ 勝った後の連取",u.conv)}${row("→ 負けた後の奪取",u.brk)}${row("フルバイ同士",u.ff)}</div>`;
 }
 
+/* ---------- 試合展開 ---------- */
+function htFrom(pr,startAtk,a0,n0,pw0){
+  // n0 ラウンド終了時点（Aが a0 本、直前の勝敗 pw0）から、前半12ラウンド終了時のA取得数の分布
+  let st={[a0+","+(pw0?1:0)]:1};
+  for(let n=n0+1;n<=12;n++){const nx={};for(const k in st){const [a,pw]=k.split(",").map(Number),p=rp(CTX._pr,n,startAtk,pw===1),v=st[k];nx[(a+1)+",1"]=(nx[(a+1)+",1"]||0)+v*p;nx[a+",0"]=(nx[a+",0"]||0)+v*(1-p)}st=nx}
+  const d=Array(13).fill(0);for(const k in st)d[+k.split(",")[0]]+=st[k];return d;
+}
+function vFlow(){
+  const {M,plan}=CTX,A=ST.a,B=ST.b;
+  const pl=plan?plan.plays:[];
+  if(!ST.fmap||!SET.pool.includes(ST.fmap))ST.fmap=pl[0]?.map||SET.pool[0];
+  const play=pl.find(x=>x.map===ST.fmap);
+  if(!ST.fstart)ST.fstart=play&&play.side?play.side:"atk";
+  const pr=M.probs[ST.fmap],sa=ST.fstart==="atk";CTX._pr=pr;
+  const f=winFromFn(pr,sa),reach=reachFn(pr,sa),base=f(0,0,false);
+  // ピストル（R1 は先攻サイド、R13 は後攻サイド）
+  const r1w=f(1,0,true),r1l=f(0,1,false);
+  const dW=htFrom(pr,sa,1,1,true),dL=htFrom(pr,sa,0,1,false),dAll=halfDist(pr,sa);
+  const r13=(d,won)=>d.reduce((s,p,k)=>s+p*(won?f(k+1,12-k,true):f(k,13-k,false)),0);
+  const r13w=r13(dAll,true),r13l=r13(dAll,false),both=r13(dW,true),none=r13(dL,false);
+  const atkW=sa?r1w:r13w,atkL=sa?r1l:r13l,defW=sa?r13w:r1w,defL=sa?r13l:r1l;
+  // 前半の取得数と勝率
+  const half=dAll.map((p,k)=>({k,p,w:f(k,12-k,false)}));
+  const need=half.find(h=>h.w>=0.5);
+  const firstSide=sa?"攻撃":"防衛",secondSide=sa?"防衛":"攻撃";
+  // 勝負どころ
+  const cells=[];for(let a=0;a<=12;a++)for(let b=0;b<=12;b++){if(a===12&&b===12)continue;const r=reach[a+","+b]||0;if(r<0.001)continue;const w1=f(a+1,b,true),w0=f(a,b+1,false);cells.push({a,b,r,w1,w0,lev:w1-w0})}
+  const hot=[...cells].sort((x,y)=>y.lev*y.r-x.lev*x.r).slice(0,6);
+  const sel=ST.fsel||[0,0],[sa_,sb_]=sel,nNext=sa_+sb_+1,atkNext=nNext<=12?sa:!sa;
+  const pNext=rp(pr,nNext,atkNext,false),wIf=f(sa_+1,sb_,true),lIf=f(sa_,sb_+1,false),now=f(sa_,sb_,false);
+  const kind=nNext===1||nNext===13?"ピストル":nNext===2||nNext===14?"ピストル直後":nNext>24?"延長":atkNext?"攻撃":"防衛";
+  // シリーズの流れ
+  const ps=pl.map(x=>x.p),needS=(ST.bo+1)/2;
+  const grid=()=>{let h=`<table class="sg score"><tr><th class="corner">${nm(A)}＼${nm(B)}</th>${Array.from({length:13},(_,b)=>`<th>${b}</th>`).join("")}</tr>`;
+    for(let a=0;a<=12;a++){h+=`<tr><th>${a}</th>`;for(let b=0;b<=12;b++){const v=a===12&&b===12?f(12,12,false):f(a,b,false),r=reach[a+","+b]||0,isSel=a===sa_&&b===sb_;
+      h+=`<td data-a="${a}" data-b="${b}" class="${isSel?"sel":""}${r<0.002?" rare":""}" style="background:color-mix(in srgb,${v>=0.5?"var(--a)":"var(--b)"} ${Math.round(Math.abs(v-0.5)*170)}%,transparent)" title="${a}-${b}：勝率 ${p0(v)}（この場面になる確率 ${p1(r)}）">${Math.round(v*100)}</td>`}h+="</tr>"}return h+"</table>"};
+  $("v-flow").innerHTML=warnings()+`
+  <div class="edge-top">
+    <div class="btns"><select class="sel" id="fMap" aria-label="マップ">${SET.pool.map(m=>`<option${m===ST.fmap?" selected":""}>${esc(m)}</option>`).join("")}</select>
+      <div class="seg" id="fStart" role="group" aria-label="${nm(A)} の先攻サイド"><button data-s="atk" aria-pressed="${sa}">${nm(A)} 攻撃スタート</button><button data-s="def" aria-pressed="${!sa}">防衛スタート</button></div>
+      ${play&&play.side?`<span class="small">本線では ${nm(A)} が${play.side==="atk"?"攻撃":"防衛"}スタート</span>`:""}</div>
+    <div class="edge-score"><span class="small">${esc(ST.fmap)} の ${nm(A)} 勝率</span><span class="big ${base>=0.5?"ca":"cb"}">${p1(base)}</span></div>
+  </div>
+  <div class="grid g3 sec">
+    <div class="card pist"><div class="card-h"><h2><span class="tag atk">攻撃</span> ピストル</h2><span class="small">${sa?"1":"13"}ラウンド目</span></div>
+      <div class="pw"><span>取ると</span><b class="up">${p1(atkW)}</b><span class="small">${sgn((atkW-base)*100)}pt</span></div><div class="pw"><span>落とすと</span><b class="dn">${p1(atkL)}</b><span class="small">${sgn((atkL-base)*100)}pt</span></div>
+      <p class="note">このピストルを取れる確率 <b>${p0(pr.pisA)}</b>（取るか落とすかの差 ${((atkW-atkL)*100).toFixed(1)}pt）。</p></div>
+    <div class="card pist"><div class="card-h"><h2><span class="tag def">防衛</span> ピストル</h2><span class="small">${sa?"13":"1"}ラウンド目</span></div>
+      <div class="pw"><span>取ると</span><b class="up">${p1(defW)}</b><span class="small">${sgn((defW-base)*100)}pt</span></div><div class="pw"><span>落とすと</span><b class="dn">${p1(defL)}</b><span class="small">${sgn((defL-base)*100)}pt</span></div>
+      <p class="note">このピストルを取れる確率 <b>${p0(pr.pisD)}</b>（差 ${((defW-defL)*100).toFixed(1)}pt）。1本目でも13本目でも、取ったときの価値は同じ（どちらも後に連取ラウンドが続く同じ形のため）。違いは取れる確率。</p></div>
+    <div class="card pist"><div class="card-h"><h2>ピストル2本</h2><span class="small">1・13ラウンド目</span></div>
+      <div class="pw"><span>両方取ると</span><b class="up">${p1(both)}</b><span class="small">${sgn((both-base)*100)}pt</span></div><div class="pw"><span>両方落とすと</span><b class="dn">${p1(none)}</b><span class="small">${sgn((none-base)*100)}pt</span></div>
+      <p class="note">ピストル直後の2・14ラウンド目は連取／奪い返しの確率で計算（連取 ${p0(pr.conv)}・奪い返し ${p0(pr.brk)}）。</p></div>
+  </div>
+  <div class="grid g2 sec">
+    <div class="card"><div class="card-h"><div><h2>前半（${firstSide}）で何ラウンド取れば勝てるか</h2><p class="small">前半12ラウンドを終えたときの ${nm(A)} の取得数ごとの勝率</p></div></div>
+      ${need?`<div class="callout">前半の${firstSide}で <b>${need.k}ラウンド</b> 取れれば勝率 ${p0(need.w)}。後半の${secondSide}は <b>${13-need.k}ラウンド</b> 取れば勝ち。</div>`:""}
+      <div class="bars">${[...half].reverse().map(h=>`<div class="hbar half${need&&h.k===need.k?" th":""}" style="grid-template-columns:5.6em minmax(0,1fr) 3.6em 5.4em"><span class="l">${h.k}-${12-h.k}</span><span class="t"><i style="width:${(h.w*100).toFixed(1)}%;background:${h.w>=0.5?"var(--a)":"var(--b)"}"></i></span><span class="v">${p0(h.w)}</span><span class="small" style="text-align:right">起こる ${p0(h.p)}</span></div>`).join("")}</div>
+      <p class="note">「起こる」はこのスコアで前半を終える確率。いちばん起こりやすいのは ${half.reduce((x,y)=>y.p>x.p?y:x).k}-${12-half.reduce((x,y)=>y.p>x.p?y:x).k}。</p></div>
+    <div class="card"><div class="card-h"><div><h2>このラウンドを取るとどうなるか</h2><p class="small">表のマスをクリックすると、その場面の分かれ道が出ます</p></div></div>
+      <div class="detail"><div><span class="small">スコア</span><b class="chakra" style="font-size:26px">${sa_}-${sb_}</b><span class="small">次は ${nNext}ラウンド目（${kind}）</span></div>
+        <div><span class="small">いまの勝率</span><b class="chakra" style="font-size:26px">${p1(now)}</b><span class="small">このラウンドの勝率 ${p0(pNext)}</span></div>
+        <div><span class="small">取れば</span><b class="chakra up" style="font-size:26px">${p1(wIf)}</b><span class="small">落とせば <b class="dn">${p1(lIf)}</b></span></div>
+        <div><span class="small">このラウンドの重さ</span><b class="chakra" style="font-size:26px">${((wIf-lIf)*100).toFixed(1)}pt</b><span class="small">取るか落とすかの差</span></div></div>
+      <div class="scroll sec">${grid()}</div>
+      <p class="note">縦が ${nm(A)}、横が ${nm(B)} の取得ラウンド数。マスの数字はその場面からの ${nm(A)} のマップ勝率。薄いマスはほとんど起こらない場面。</p></div>
+  </div>
+  <div class="grid g2 sec">
+    <div class="card"><div class="card-h"><h2>勝負どころ</h2><span class="small">起こりやすさ × 取るか落とすかの差 が大きい場面</span></div>
+      ${hot.map(c=>{const n=c.a+c.b+1,at=n<=12?sa:!sa;return `<div class="lv" style="grid-template-columns:minmax(0,1fr) 9em 5em"><div><b class="chakra" style="font-size:16px">${c.a}-${c.b}</b> <span class="small">${n}ラウンド目・${n===1||n===13?"ピストル":at?"攻撃":"防衛"}</span><div class="small">取れば ${p0(c.w1)}／落とせば ${p0(c.w0)}・起こる ${p0(c.r)}</div></div><span class="t"><i style="width:${Math.min(100,c.lev*200).toFixed(1)}%"></i></span><b class="chakra" style="text-align:right">${(c.lev*100).toFixed(0)}pt</b></div>`}).join("")}
+      <p class="note">終盤の競った場面ほど1ラウンドの重さは大きく、序盤のピストルは「起こる確率100%」のぶん上位に来ます。</p></div>
+    <div class="card"><div class="card-h"><h2>シリーズの流れ</h2><span class="small">本線のBAN/PICKで</span></div>
+      ${pl.length?`${pl.map((x,i)=>`<div class="scn2"><span class="mp chakra">MAP${i+1}　${esc(x.map)}</span><span class="small">${nm(A)} ${p0(x.p)}</span></div>`).join("")}
+      ${pl.length>1?`<div class="callout sec">1マップ目（${esc(pl[0].map)}）を取ると、シリーズ勝率 <b>${p1(seriesFrom(ps,1,0,needS))}</b>。落とすと <b>${p1(seriesFrom(ps,0,1,needS))}</b>。</div>`:""}
+      ${needS===3&&pl.length>2?`<div class="callout">2マップ目まで 1-1 なら <b>${p1(seriesFrom(ps,1,1,needS))}</b>、2-0 なら <b>${p1(seriesFrom(ps,2,0,needS))}</b>。</div>`:""}`:`<p class="small">マッププールを7マップにすると表示されます。</p>`}</div>
+  </div>`;
+  $("fMap").onchange=e=>{ST.fmap=e.target.value;ST.fstart=null;ST.fsel=null;render()};
+  document.querySelectorAll("#fStart button").forEach(b=>b.onclick=()=>{ST.fstart=b.dataset.s;render()});
+  document.querySelector("#v-flow table.score").onclick=e=>{const td=e.target.closest("td[data-a]");if(!td)return;ST.fsel=[+td.dataset.a,+td.dataset.b];render()};
+}
+
 /* ---------- 局面 ---------- */
 const SIT=[["ラウンド","ラウンド勝率（攻撃）","win_a"],["","ラウンド勝率（防衛）","win_d"],
   ["ピストル","ピストル勝率","pis"],["","ピストル勝利後の連取","conv"],["","ピストル敗戦後の奪い返し","brk"],
@@ -325,7 +406,7 @@ const SIT=[["ラウンド","ラウンド勝率（攻撃）","win_a"],["","ラウ
   ["撃ち合い","トレード率（5秒以内に取り返す）","trd"],["","フルバイ同士の勝率","ff"],["","エコでの勝率","eco"],["","アンチエコ勝率","ae"]];
 function vSitu(){
   const map=ST.situ==="all"?null:ST.situ,a=CTX.M.S1.get(map),b=CTX.M.S2.get(map),A=ST.a,B=ST.b;
-  const rows=SIT.map(([g,l,k,inv])=>{const va=a.r(k),vb=b.r(k),dd=(va-vb)*(inv?-1:1),n=a.rawS(k)[1],nb=b.rawS(k)[1];
+  const rows=SIT.map(([g,l,k,inv])=>{const va=a.r(k),vb=b.r(k),dd=(va-vb)*(inv?-1:1),n=Math.round(a.rawS(k)[1]),nb=Math.round(b.rawS(k)[1]);
     return `${g?`<tr><td colspan="6" style="padding-top:14px;font-weight:700;color:var(--mute);font-size:12px">${g}</td></tr>`:""}<tr><td>${l}</td><td class="${dd>0.03?"ga":""}">${p1(va)} <small>${n}</small></td><td class="${dd<-0.03?"gb":""}">${p1(vb)} <small>${nb}</small></td><td>${p1(LGR[k])}</td><td>${sgn(dd*100)}pt</td><td style="min-width:120px">${dual(clamp(0.5+dd*2.5,0,1),"","")}</td></tr>`}).join("");
   const BT=["エコ","ハーフ","フル"];
   const eco=(S,t)=>`<div><div class="small" style="font-weight:700;color:var(--ink);margin-bottom:4px">${nm(t)}（自分＼相手）</div><table class="sg"><tr><th></th>${BT.map(x=>`<th>${x}</th>`).join("")}</tr>${[2,1,0].map(u=>`<tr><th style="text-align:right">${BT[u]}</th>${[2,1,0].map(t=>{const v=S.r("bx"+u+t),n=S.rawS("bx"+u+t)[1];return `<td style="background:color-mix(in srgb,${v>=0.5?"var(--a)":"var(--b)"} ${Math.round(Math.abs(v-0.5)*150)}%,transparent)" title="${n}ラウンド">${Math.round(v*100)}</td>`}).join("")}</tr>`).join("")}</table></div>`;
@@ -411,11 +492,11 @@ function vHistory(){
 
 /* ---------- 設定と手法 ---------- */
 function vSettings(){
-  const f=[["welo","Elo（チーム全体の勝ち負け）"],["wmap","マップ勝率"],["wrnd","攻守サイド別ラウンド率"],["wply","選手力（Rating）"],["wloc","局所戦（初動・クラッチ・対面）"],["inf","マイルド補正（0〜1）"],["pmax","選手成績に使う最大マップ数"]];
+  const f=[["hl","最近の試合の重み：半減期（日・0で重みなし）"],["welo","Elo（チーム全体の勝ち負け）"],["wmap","マップ勝率"],["wrnd","攻守サイド別ラウンド率"],["wply","選手力（Rating）"],["wloc","局所戦（初動・クラッチ・対面）"],["inf","マイルド補正（0〜1）"],["pmax","選手成績に使う最大マップ数"]];
   $("v-settings").innerHTML=`
   <div class="grid g2">
     <div class="card"><h2>モデル設定</h2><p class="small">重みは合計が自動で1になるよう正規化します。変更はすぐ全画面に反映され、このブラウザに保存されます。</p>
-      <div class="form">${f.map(([k,l])=>`<label for="f-${k}">${l}</label><input type="number" id="f-${k}" data-k="${k}" step="${k==="pmax"?5:0.05}" min="0" max="${k==="pmax"?100:1}" value="${SET[k]}">`).join("")}</div>
+      <div class="form">${f.map(([k,l])=>`<label for="f-${k}">${l}</label><input type="number" id="f-${k}" data-k="${k}" step="${k==="pmax"?5:k==="hl"?30:0.05}" min="0" max="${k==="pmax"?100:k==="hl"?730:1}" value="${SET[k]}">`).join("")}</div>
       <h3 class="sec">マッププール（BAN/PICK最適化は7マップのとき）</h3><div class="pool">${ALL_MAPS.map(m=>`<label><input type="checkbox" value="${m}"${SET.pool.includes(m)?" checked":""}>${m}</label>`).join("")}</div>
       <div class="btns sec"><button class="btn" id="setReset" type="button">初期値に戻す</button></div></div>
     <div class="card"><h2>データ</h2><p class="small" id="dataLong"></p>
@@ -432,14 +513,20 @@ function vSettings(){
         <li>ラウンドログ（キル順と秒数・設置・解除・装備）から、初動、ファーストキル後／ファーストデス後の勝率、設置率、ポストプラント、リテイク、トレード、経済状況別の勝率、人数状況ごとの勝率を数えます。</li>
         <li>少ないサンプルはリーグ平均 → チーム全体 → メンバー一致 → マップの順に寄せて補正します。</li>
         <li>勝ち筋は、各局面の値を動かしたときのシリーズ勝率の変化と、勝率がちょうど50%になる値（分岐点）です。</li></ul></details>
+      <details class="method"><summary>最近の試合を重く見る</summary><ul>
+        <li>試合の日付から「半減期」で重みをつけます。半減期180日なら、半年前の試合は今週の試合の半分、1年前は4分の1の重みです。</li>
+        <li>チームのマップ成績、ラウンドログの局面、選手の個人成績のすべてに効きます。Elo はもともと新しい結果ほど効く仕組みなので、そのままです。</li></ul></details>
+      <details class="method"><summary>試合展開</summary><ul>
+        <li>スコアごと（例：10-11）に「そこから先のマップ勝率」を厳密に計算し、次のラウンドを取った場合・落とした場合の差を「そのラウンドの重さ」として出します。</li>
+        <li>前半に取ったラウンド数ごとの勝率、ピストルを取った・落としたときの勝率、1マップ目の勝敗によるシリーズ勝率の変化も同じ計算から出しています。</li></ul></details>
       <details class="method"><summary>弱点</summary><ul>
         <li>重みは経験則で、過去の試合への当てはめ検証（バックテスト）はまだしていません。</li>
-        <li>対戦相手の強さによる補正はしていません。30シリーズ内の新旧も同じ重みです。</li>
+        <li>対戦相手の強さによる補正はしていません。</li><li>ラウンドは互いに独立とみなしています（ピストル直後の連取だけは例外）。勢いや経済の持ち越しは、その分だけしか入っていません。</li>
         <li>ロスター変更直後のチームは、新しい5人での試合が少なく、チーム全体の成績で補う割合が大きくなります。</li></ul></details>
     </div>
   </div>`;
   $("dataLong").textContent=`${D.updated} に vlr.gg から取得。シリーズ ${Object.keys(D.matches).length} 試合・マップ ${D.maps.length} 本・ラウンド ${D.rounds.length.toLocaleString()}・選手 ${Object.keys(D.byPlayer).length} 人。各チームの直近2年以内のシリーズ最大30試合と、移籍選手の個人の試合履歴から集めています。`;
-  document.querySelectorAll("#v-settings input[type=number]").forEach(i=>i.onchange=()=>{const k=i.dataset.k;let v=+i.value;if(!isFinite(v))v=DEF[k];SET[k]=k==="pmax"?clamp(Math.round(v),5,100):clamp(v,0,1);save("vct2.set",SET);update();toast("設定を反映しました")});
+  document.querySelectorAll("#v-settings input[type=number]").forEach(i=>i.onchange=()=>{const k=i.dataset.k;let v=+i.value;if(!isFinite(v))v=DEF[k];SET[k]=k==="pmax"?clamp(Math.round(v),5,100):k==="hl"?clamp(Math.round(v),0,730):clamp(v,0,1);save("vct2.set",SET);update();toast("設定を反映しました")});
   document.querySelectorAll("#v-settings .pool input").forEach(c=>c.onchange=()=>{const p=[...document.querySelectorAll("#v-settings .pool input:checked")].map(x=>x.value);if(p.length<5){c.checked=true;toast("5マップ以上必要です");return}SET.pool=p;ST.vfix=[];save("vct2.set",SET);update()});
   $("setReset").onclick=()=>{SET={...DEF,pool:[...DEF.pool]};save("vct2.set",SET);update();toast("初期値に戻しました")};
 }
@@ -472,6 +559,7 @@ function bind(){
   document.querySelectorAll("#boSeg button").forEach(b=>b.onclick=()=>{ST.bo=+b.dataset.bo;ST.vfix=[];update()});
   $("nSeries").onchange=e=>{SET.ns=+e.target.value;save("vct2.set",SET);update()};
   $("kMatch").onchange=e=>{SET.k=+e.target.value;save("vct2.set",SET);update()};
+  $("hlSel").onchange=e=>{SET.hl=+e.target.value;save("vct2.set",SET);update();toast(SET.hl?`半減期${SET.hl}日で、最近の試合を重く見ます`:"すべての試合を同じ重みで見ます")};
   for(const id of["lineA","lineB"])$(id).onclick=e=>{const c=e.target.closest(".chip");if(c)openPicker(c.dataset.side,+c.dataset.i)};
   $("tabs").onclick=e=>{const a=e.target.closest("a");if(!a)return;e.preventDefault();ST.tab=a.dataset.v;writeHash();render();window.scrollTo({top:0})};
   $("main").addEventListener("click",e=>{const a=e.target.closest("[data-go]");if(a){e.preventDefault();ST.tab=a.dataset.go;writeHash();render();window.scrollTo({top:0})}});
