@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VCT Analyst — VALORANT 試合分析</title>
+<meta name="description" content="VCT（VALORANT Champions Tour）の対戦を、出場選手・マップ・局面ごとに分析するツール。勝敗予想、最適なBAN/PICK、勝ち筋、局面別スタッツ、選手の対面成績を表示します。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span>VCT <b>Analyst</b></a>
+    <span class="top-info" id="dataInfo">データを読み込み中…</span>
+    <button class="ghost" id="shareBtn" type="button">リンクをコピー</button>
+  </div>
+</header>
+
+<section class="matchup" id="matchup" aria-label="対戦カード">
+  <div class="wrap mu-in">
+    <button class="mu-toggle" id="muToggle" type="button" aria-expanded="false"><span id="muShort">対戦カード</span><span aria-hidden="true">▾</span></button>
+    <div class="mu-grid" id="muGrid">
+      <div class="side side-a">
+        <div class="team-row"><select id="teamA" aria-label="チームA"></select><span class="elo" id="eloA"></span></div>
+        <div class="chips" id="lineA"></div>
+      </div>
+      <div class="mu-mid">
+        <button class="swap" id="swapBtn" type="button" title="左右を入れ替え" aria-label="チームを入れ替え">⇄</button>
+        <div class="seg" id="boSeg" role="group" aria-label="形式"><button data-bo="1">BO1</button><button data-bo="3">BO3</button><button data-bo="5">BO5</button></div>
+        <div class="mini-set">
+          <label>直近<select id="nSeries"></select></label>
+          <label>一致<select id="kMatch"><option value="3">3人+</option><option value="4">4人+</option><option value="5">5人</option></select></label>
+        </div>
+      </div>
+      <div class="side side-b">
+        <div class="team-row"><select id="teamB" aria-label="チームB"></select><span class="elo" id="eloB"></span></div>
+        <div class="chips" id="lineB"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<nav class="tabs" aria-label="分析メニュー"><div class="wrap tabs-in" id="tabs">
+  <a href="#overview" data-v="overview">概要</a>
+  <a href="#maps" data-v="maps">マップとBAN</a>
+  <a href="#edge" data-v="edge">勝ち筋</a>
+  <a href="#situ" data-v="situ">局面</a>
+  <a href="#players" data-v="players">選手</a>
+  <a href="#history" data-v="history">試合履歴</a>
+  <a href="#settings" data-v="settings">設定と手法</a>
+</div></nav>
+
+<main class="wrap" id="main">
+  <div class="loading" id="loading"><div class="spin" aria-hidden="true"></div><p>試合データを読み込み中… <span id="prog"></span></p></div>
+  <section class="view" id="v-overview"></section>
+  <section class="view" id="v-maps"></section>
+  <section class="view" id="v-edge"></section>
+  <section class="view" id="v-situ"></section>
+  <section class="view" id="v-players"></section>
+  <section class="view" id="v-history"></section>
+  <section class="view" id="v-settings"></section>
+</main>
+
+<dialog id="picker" aria-label="選手を選ぶ">
+  <form method="dialog" class="pk-head"><strong id="pkTitle">選手を選ぶ</strong><button class="ghost" value="close" aria-label="閉じる">✕</button></form>
+  <input type="search" id="pkSearch" placeholder="選手名で検索" autocomplete="off">
+  <div id="pkList" class="pk-list"></div>
+</dialog>
+
+<footer class="foot"><div class="wrap">データ：vlr.gg（試合ページ・ラウンドログ）。非公式のファン制作ツールで、Riot Games とは関係ありません。予想は統計モデルによる参考値です。</div></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
