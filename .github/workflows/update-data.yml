@@ -1,0 +1,53 @@
+name: データ自動更新
+
+on:
+  schedule:
+    - cron: "17 19 * * *"   # 毎日 4:17（日本時間）
+  workflow_dispatch:        # Actions タブから手動でも実行できる
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: ライブラリを入れる
+        run: pip install requests beautifulsoup4
+
+      # 取得済みの試合・ログ・BAN記録を前回から引き継ぐ（新しい分だけ取りに行くため）
+      - name: キャッシュを復元
+        uses: actions/cache@v4
+        with:
+          path: |
+            tools/match_cache
+            tools/logs_cache
+            tools/veto_cache.json
+          key: vlr-${{ github.run_id }}
+          restore-keys: vlr-
+
+      - name: vlr.gg から取り直す
+        run: bash tools/update.sh
+
+      - name: 変わっていればコミット
+        run: |
+          if python3 -c "import json,subprocess,sys; a=json.load(open('data.json')); b=json.loads(subprocess.check_output(['git','show','HEAD:data.json'])); [x.pop('updated',None) for x in (a,b)]; sys.exit(0 if a==b else 1)"; then
+            echo "データに変更なし"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+            git add data.json
+            git commit -m "データ自動更新 $(date -u +%Y-%m-%d)"
+            git push
+          fi

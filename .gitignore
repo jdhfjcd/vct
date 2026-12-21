@@ -1,0 +1,6 @@
+tools/match_cache/
+tools/logs_cache/
+tools/veto_cache.json
+tools/vct_data.json
+tools/rosters.json
+tools/__pycache__/

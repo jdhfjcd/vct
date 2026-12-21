@@ -71,5 +71,6 @@ for name, t in src["teams"].items():
 
 out = {"updated": src["updated"], "since": src["since"], "n_series": src["n_series"],
        "teams": teams, "players": players, "matches": matches, "maps": maps, "pm": pm, "h2h": h2h, "rounds": rounds, "state": state}
-json.dump(out, open("vct/data.json", "w"), ensure_ascii=False, separators=(",", ":"))
+OUT = sys.argv[2] if len(sys.argv) > 2 else "vct/data.json"
+json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(maps), "maps,", len(pm), "player rows,", len(h2h), "pairs,", len(players), "players")
