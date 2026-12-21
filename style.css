@@ -1,7 +1,7 @@
 :root{color-scheme:dark light;
   --bg:#0c141c;--bg2:#111c27;--panel:#15212d;--panel2:#1a2836;--line:#253545;--ink:#ece8e1;--mute:#8d9cab;--dim:#5f6f7f;
   --a:#ff4655;--a2:#ff7a85;--b:#3ec7d6;--b2:#86e0ea;--gold:#f2c94c;--good:#4fd18b;--trk:#0c141c;
-  --r:6px;--fs:15px}
+  --atk:#f2994a;--def:#7b8cff;--r:6px;--fs:15px}
 @media (prefers-color-scheme:light){:root{--bg:#ece8e1;--bg2:#e2ddd4;--panel:#fff;--panel2:#f6f3ee;--line:#d6cfc4;--ink:#0f1923;--mute:#5b6670;--dim:#8a939b;--b:#0e8a9a;--b2:#0b6e7a;--gold:#a87b00;--good:#1d8a55;--trk:#ece8e1}}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:200px}
@@ -245,3 +245,30 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .sgw{display:flex;flex-wrap:wrap;gap:16px}
 .chip .rl{font-size:11px}
 @media(max-width:600px){.top-info{display:none}.brand{margin-right:auto}}
+
+/* 勝ち筋：攻守別 */
+.tag.atk{background:color-mix(in srgb,var(--atk) 22%,transparent);color:var(--atk)}
+.tag.def{background:color-mix(in srgb,var(--def) 22%,transparent);color:var(--def)}
+.edge-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:var(--stick,0px);z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);padding:8px 0;border-bottom:1px solid var(--line)}
+.edge-score{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.edge-score .big{font-size:clamp(30px,5vw,44px)}
+.edge-main{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+@media(max-width:1000px){.edge-main{grid-template-columns:1fr}}
+.lvg{display:grid;grid-template-columns:minmax(0,10.5em) minmax(0,1fr) minmax(0,1fr);gap:0 12px;align-items:center}
+.lg-h{font:700 12px "Noto Sans JP";padding:0 0 6px;border-bottom:1px solid var(--line)}
+.lg-h.atk{color:var(--atk)}.lg-h.def{color:var(--def)}
+.lg-name{padding:12px 0;border-bottom:1px solid var(--line);align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+.lg-name b{font-size:13.5px}.lg-name small{font-size:11px;color:var(--mute);line-height:1.4}
+.lc{padding:10px 0;border-bottom:1px solid var(--line);align-self:stretch}
+.lc-span{grid-column:span 2;align-self:stretch}
+.lc.empty{color:var(--dim);display:grid;place-items:center}
+.lc-top{display:flex;justify-content:space-between;gap:6px;font-size:12.5px}
+.lc-x{font:700 13px "Chakra Petch";color:var(--mute)}
+.lc input{width:100%;min-height:28px}
+.lc.a input{accent-color:var(--atk)}.lc.d input{accent-color:var(--def)}.lc.both input{accent-color:var(--mute)}
+.lc-eff{font-size:11px;color:var(--mute)}.lc-eff b{color:var(--ink)}
+.sidecmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sidecmp>div{display:grid;gap:4px;justify-items:start;padding:12px;border-radius:var(--r);background:var(--panel2);border:1px solid var(--line)}
+.sidecmp>div.win{border-color:var(--gold)}
+.sidecmp small b,.sidecmp .small b{font-size:inherit}
+@media(max-width:600px){.lvg{grid-template-columns:1fr 1fr}.lg-h:first-child{display:none}.lg-name{grid-column:1/-1;border-bottom:0;padding-bottom:0}.lc-span{grid-column:1/-1}}

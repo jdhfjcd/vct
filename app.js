@@ -132,12 +132,14 @@ function factorList(M){
     ["対面","同ロール同士の撃ち合い",M.duel]];
 }
 function factorsHtml(M){return `<div class="fac">${factorList(M).map(([n,s,p,a,b])=>`<div class="f"><div class="fn">${n}<small>${s}</small></div><div>${dual(p,`${p1(p)}${a!=null?` <span class="small">(${a})</span>`:""}`,`${b!=null?`<span class="small">(${b})</span> `:""}${p1(1-p)}`)}</div></div>`).join("")}</div>`}
-function lvTxt(v){const [a,d]=v;return a!=null&&d!=null?`攻${p0(a)}・防${p0(d)}`:p0(a??d)}
-function lvShift(v,x){return lvTxt(v.map(y=>y==null?null:clamp(y+x,0,1)))}
+function lvTxt(v){return p0(v)}
+function lvShift(v,x){return p0(clamp(v+x,0,1))}
+const sideTag=L=>L.side==="both"?`<span class="tag">共通</span>`:`<span class="tag ${L.side==="a"?"atk":"def"}">${SIDE_LABEL[L.side]}</span>`;
+const lnameH=L=>`${L.n} ${sideTag(L)}`;
 function wcItems(R,team){return R.rows.slice(0,3).map(r=>{
   const t=r.kind==="up"?(r.be!=null?`いま ${lvTxt(r.v)} → <b>${lvShift(r.v,r.be)}</b> まで上げれば五分`:`いま ${lvTxt(r.v)}。ここだけでは五分に届かない`)
     :(r.be!=null?`いま ${lvTxt(r.v)}。<b>${lvShift(r.v,r.be)}</b> まで落ちると負け越し`:`いま ${lvTxt(r.v)}。崩れても優位は保てる`);
-  return `<li><span class="n">${R.rows.indexOf(r)+1}</span><span><b>${r.L.n}</b> <span class="small">+5ptで ${sgn(r.d5*100)}pt</span><br><span class="small">${t}</span></span></li>`}).join("")}
+  return `<li><span class="n">${R.rows.indexOf(r)+1}</span><span><b>${lnameH(r.L)}</b> <span class="small">+5ptで ${sgn(r.d5*100)}pt</span><br><span class="small">${t}</span></span></li>`}).join("")}
 
 /* ---------- Claude の見立て（統計から自動で書く所見） ---------- */
 function claudeRead(){
@@ -152,7 +154,7 @@ function claudeRead(){
     ps.push(`BAN/PICKは両チームが最善を尽くすと ${pick}${dec?`、デサイダー ${esc(dec.map)}`:""} の流れが本線。${nm(A)} が最も取りたいのは <b>${esc(best[0])}</b>（勝率 ${p0(MI[best[0]].avg)}）、${nm(B)} は <b>${esc(best[best.length-1])}</b>（${nm(A)} の勝率 ${p0(MI[best[best.length-1]].avg)}）。${dec?`勝負の分かれ目はデサイダーの ${esc(dec.map)}（${p0(dec.p)}）になりやすい。`:""}`);
     const RA=leverRank(M,true,"plan"),RB=leverRank(modelB(),false,"plan");
     const Rd=p>=0.5?RB:RA,Rf=p>=0.5?RA:RB,d=Rd.rows[0],f=Rf.rows.find(r=>r.be!=null)||Rf.rows[0];
-    ps.push(`<b>${nm(dog)} が勝つなら</b>、一番効くのは「${d.L.n}」（${d.L.d}）。${d.be!=null?`いまの ${lvTxt(d.v)} を ${lvShift(d.v,d.be)} まで引き上げられれば五分に持ち込めます。`:`ここを上げるのが最短ルートですが、これ単独では五分に届きません。`} 一方 <b>${nm(fav)}</b> は「${f.L.n}」が生命線で、${f.be!=null?`${lvShift(f.v,f.be)} を割り込むと逆転される計算です。`:`多少崩れても優位は揺らぎません。`}`);
+    ps.push(`<b>${nm(dog)} が勝つなら</b>、一番効くのは「${lname(d.L)}」（${d.L.d}）。${d.be!=null?`いまの ${lvTxt(d.v)} を ${lvShift(d.v,d.be)} まで引き上げられれば五分に持ち込めます。`:`ここを上げるのが最短ルートですが、これ単独では五分に届きません。`} 一方 <b>${nm(fav)}</b> は「${lname(f.L)}」が生命線で、${f.be!=null?`${lvShift(f.v,f.be)} を割り込むと逆転される計算です。`:`多少崩れても優位は揺らぎません。`}`);
   }
   const ka=keyMen(M,A,B,ST.la,ST.lb),xa=ka.find(k=>k.team===A),xb=ka.find(k=>k.team===B);
   const pr=[...M.pairs].sort((x,y)=>Math.abs(y.share-0.5)-Math.abs(x.share-0.5))[0];
@@ -249,37 +251,54 @@ function evalCombo(Mx,isA,scope,levs){
 }
 function vEdge(){
   if(!CTX.plan&&ST.scope==="plan")ST.scope=SET.pool[0];
-  const isA=ST.who===0,X=isA?ST.a:ST.b,Y=isA?ST.b:ST.a,Mx=isA?CTX.M:modelB(),scope=ST.scope;
+  const isA=ST.who===0,X=isA?ST.a:ST.b,Y=isA?ST.b:ST.a,Mx=isA?CTX.M:modelB(),scope=ST.scope,rs=ST.rankSide||"all";
   const R=leverRank(Mx,isA,scope),base=R.base,now=evalCombo(Mx,isA,scope,ST.lev),d=now-base;
-  const mx=Math.max(...R.rows.map(r=>r.d5),0.001);
   const maps=scope==="plan"?CTX.plan.plays.map(p=>p.map):[scope],mu={};
   for(const k of Object.keys(Mx.probs[maps[0]].mu))mu[k]=maps.reduce((s,m)=>s+Mx.probs[m].mu[k],0)/maps.length;
+  // 攻撃と防衛、どちらを伸ばすべきか
+  const ev=(L,x)=>scope==="plan"?evalPlan(Mx,isA,L,x):evalMap(Mx,scope,L,x);
+  const bestSide=R.rows.find(r=>r.L.side!=="both");
+  const rows=R.rows.filter(r=>rs==="all"||r.L.side===rs||r.L.side==="both"),mx=Math.max(...R.rows.map(r=>r.d5),0.001);
+  const byK=Object.fromEntries(R.rows.map(r=>[r.L.k,r]));
+  const cell=L=>{if(!L)return `<div class="lc empty">—</div>`;const v=L.val(mu),x=ST.lev[L.k]||0,r=byK[L.k];
+    return `<div class="lc ${L.side}"><div class="lc-top"><span class="lc-now" data-now="${L.k}">${x?`${p0(v)} → <b>${lvShift(v,x/100)}</b>`:`いま <b>${p0(v)}</b>`}</span><span class="lc-x ${x>0?"up":x<0?"dn":""}" data-x="${L.k}">${x>0?"+":""}${x}pt</span></div>
+      <input type="range" min="-15" max="15" step="1" value="${x}" data-k="${L.k}" data-v="${v}" aria-label="${lname(L)}">
+      <div class="lc-eff">+5ptで <b>${sgn(r.d5*100)}pt</b></div></div>`};
+  const grid=LEVER_GROUPS.map(([g,n,desc])=>{const Ls=LEVERS.filter(L=>L.g===g),La=Ls.find(L=>L.side==="a"),Ld=Ls.find(L=>L.side==="d"),Lb=Ls.find(L=>L.side==="both");
+    return `<div class="lg-name"><b>${n}</b><small>${desc}</small></div>${Lb?`<div class="lc-span">${cell(Lb)}</div>`:cell(La)+cell(Ld)}`}).join("");
   $("v-edge").innerHTML=warnings()+`
-  <div class="card"><div class="card-h"><div><h2>勝ち筋シミュレーター</h2><p class="small">各局面で「このマッチアップでの勝率」を動かすと、${scope==="plan"?"シリーズ":"マップ"}勝率がその場で変わります。値は ${nm(X)} の数字と ${nm(Y)} の逆側の数字を合わせたもの。</p></div>
-    <div class="btns"><div class="seg" id="whoSeg"><button data-w="0" aria-pressed="${isA}">${nm(ST.a)}</button><button data-w="1" aria-pressed="${!isA}">${nm(ST.b)}</button></div>
-    <select class="sel" id="scopeSel"><option value="plan">シリーズ全体（本線のBAN/PICK）</option>${SET.pool.map(m=>`<option${m===scope?" selected":""}>${esc(m)}</option>`).join("")}</select></div></div>
-    <div class="grid g2">
-      <div>${LEVERS.map(L=>{const v=L.val(mu),x=ST.lev[L.k]||0;return `<div class="sl"><div class="nm">${L.n}<small>${L.d}・いま ${lvTxt(v)}${x?` → ${lvShift(v,x/100)}`:""}</small></div><input type="range" min="-15" max="15" step="1" value="${x}" data-k="${L.k}" aria-label="${L.n}"><span class="v ${x>0?"up":x<0?"dn":""}">${x>0?"+":""}${x}pt</span></div>`}).join("")}
-        <div class="btns sec"><button class="btn" id="levReset" type="button">すべて0に戻す</button><button class="btn" id="levBest" type="button">効く上位3つを+5pt</button></div></div>
-      <div style="display:grid;gap:14px;align-content:start">
-        <div class="card" style="background:var(--panel2)"><div class="small">${nm(X)} の${scope==="plan"?"シリーズ":esc(scope)+"の"}勝率</div>
-          <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span class="big ${isA?"ca":"cb"}" id="edgeNow">${p1(now)}</span><span class="delta ${d>0.0005?"up":d<-0.0005?"dn":"mute"}" id="edgeDelta">${sgn(d*100)}pt</span><span class="small">基準 ${p1(base)}</span></div>
-          <div class="vd-bar" style="margin-top:10px;background:${isA?"var(--b)":"var(--a)"}"><i id="edgeBar" style="width:${(now*100).toFixed(1)}%;background:${isA?"var(--a)":"var(--b)"}"></i></div></div>
-        <div><h3>効く順（+5ptで何pt動くか）</h3>${R.rows.map(r=>`<div class="lv"><div><b>${r.L.n}</b><div class="small">${r.be==null?(r.kind==="up"?"単独では五分に届かない":"崩れても優位は保てる"):r.kind==="up"?`五分になる値：${lvShift(r.v,r.be)}`:`負け越す値：${lvShift(r.v,r.be)}`}</div></div><span class="t"><i style="width:${(r.d5/mx*100).toFixed(1)}%"></i></span><b class="chakra" style="text-align:right">${sgn(r.d5*100)}</b></div>`).join("")}</div>
-      </div>
+  <div class="edge-top">
+    <div class="btns"><div class="seg" id="whoSeg" role="group" aria-label="分析するチーム"><button data-w="0" aria-pressed="${isA}">${nm(ST.a)}</button><button data-w="1" aria-pressed="${!isA}">${nm(ST.b)}</button></div>
+      <select class="sel" id="scopeSel" aria-label="範囲"><option value="plan">シリーズ全体（本線のBAN/PICK）</option>${SET.pool.map(m=>`<option${m===scope?" selected":""}>${esc(m)}</option>`).join("")}</select></div>
+    <div class="edge-score" aria-live="polite"><span class="small">${nm(X)} の${scope==="plan"?"シリーズ":esc(scope)+" の"}勝率</span><span class="big ${isA?"ca":"cb"}" id="edgeNow">${p1(now)}</span><span class="delta ${d>0.0005?"up":d<-0.0005?"dn":"mute"}" id="edgeDelta">${sgn(d*100)}pt</span><span class="small">基準 ${p1(base)}</span></div>
+  </div>
+  <div class="grid edge-main sec">
+    <div class="card"><div class="card-h"><div><h2>勝ち筋シミュレーター</h2><p class="small">「このマッチアップでの勝率」を局面・サイドごとに動かすと、上の勝率がその場で変わります。</p></div><div class="btns"><button class="btn" id="levBest" type="button">効く上位3つを+5pt</button><button class="btn" id="levReset" type="button">リセット</button></div></div>
+      <div class="lvg"><div class="lg-h"></div><div class="lg-h atk">攻撃</div><div class="lg-h def">防衛</div>${grid}</div>
+      <p class="note">値は ${nm(X)} の数字と ${nm(Y)} の逆側の数字を合わせたもの。複数の局面は互いに関係するので（初動が良くなれば有利展開も増える）、組み合わせると効果が大きめに出ることがあります。</p></div>
+    <div style="display:grid;gap:16px;align-content:start">
+      <div class="card"><h2>サイドごとの課題</h2><p class="small" style="margin:2px 0 12px">それぞれのサイドで、いちばん勝率に効く局面</p>
+        <div class="sidecmp">${["a","d"].map(sd=>{const top=R.rows.find(r=>r.L.side===sd),rw=maps.reduce((t,m)=>t+Mx.probs[m][sd==="a"?"atk":"def"],0)/maps.length,lg=sd==="a"?LGR.win_a:LGR.win_d;
+          return `<div class="${top===bestSide?"win":""}"><span class="tag ${sd==="a"?"atk":"def"}">${SIDE_LABEL[sd]}</span><span class="small">ラウンド勝率 <b style="color:var(--ink)">${p0(rw)}</b>（リーグ平均 ${p0(lg)}）</span><b class="chakra" style="font-size:16px">${top.L.n}</b><span class="small">いま ${p0(top.v)}・+5ptで <b style="color:var(--ink)">${sgn(top.d5*100)}pt</b></span></div>`}).join("")}</div>
+        <p class="note">${bestSide?`まず手をつけるなら <b>${SIDE_LABEL[bestSide.L.side]}側の「${bestSide.L.n}」</b>。`:""}サイド全体の底上げは攻守どちらも同じ12ラウンド分なので効果はほぼ同じです。差がつくのは、どの局面を伸ばすかです。</p></div>
+      <div class="card"><div class="card-h"><h2>効く順</h2><div class="seg" id="rankSeg" role="group" aria-label="サイドで絞り込み"><button data-s="all" aria-pressed="${rs==="all"}">すべて</button><button data-s="a" aria-pressed="${rs==="a"}">攻撃</button><button data-s="d" aria-pressed="${rs==="d"}">防衛</button></div></div>
+        ${rows.map((r,i)=>`<div class="lv"><div><b>${i+1}. ${lnameH(r.L)}</b><div class="small">いま ${p0(r.v)}・${r.be==null?(r.kind==="up"?"単独では五分に届かない":"崩れても優位は保てる"):r.kind==="up"?`五分になる値 <b>${lvShift(r.v,r.be)}</b>`:`負け越す値 <b>${lvShift(r.v,r.be)}</b>`}</div></div><span class="t"><i style="width:${(r.d5/mx*100).toFixed(1)}%;background:${r.L.side==="a"?"var(--atk)":r.L.side==="d"?"var(--def)":"var(--mute)"}"></i></span><b class="chakra" style="text-align:right">${sgn(r.d5*100)}</b></div>`).join("")}
+        <p class="note">+5ptしたときの勝率の伸び。五分になる値／負け越す値は、その局面だけを動かしたときの分岐点です。</p></div>
     </div>
-    <p class="note">複数の局面は互いに関係しています（初動が良くなれば有利展開も増える）。スライダーを組み合わせると、実際より効果が大きめに出ることがあります。</p>
   </div>
   <div class="grid g2 sec">
     <div class="card"><div class="card-h"><h2>人数状況ごとの勝率</h2><span class="small">縦＝自分の生存人数、横＝相手</span></div><div class="sgw">${stateGrid(CTX.M.S1,scope==="plan"?null:scope,ST.a)}${stateGrid(CTX.M.S2,scope==="plan"?null:scope,ST.b)}</div>
-      <p class="note">その状況になったラウンドを最終的に取った割合。▲▼はリーグ平均より5pt以上高い／低い。リーグ平均：5v4 ${p0(LGR.st54)}・4v5 ${p0(LGR.st45)}・3v2 ${p0(LGR.st32)}・2v3 ${p0(LGR.st23)}。</p></div>
+      <p class="note">その状況になったラウンドを最終的に取った割合。▲▼はリーグ平均より5pt以上高い／低い。</p></div>
     <div class="card"><div class="card-h"><h2>局面の連鎖</h2><span class="small">${nm(X)} 視点・${scope==="plan"?"予想マップ平均":esc(scope)}</span></div>${chainHtml(mu,X)}</div>
   </div>`;
   document.querySelectorAll("#whoSeg button").forEach(b=>b.onclick=()=>{ST.who=+b.dataset.w;ST.lev={};render()});
-  $("scopeSel").value=scope;$("scopeSel").onchange=e=>{ST.scope=e.target.value;render()};
+  document.querySelectorAll("#rankSeg button").forEach(b=>b.onclick=()=>{ST.rankSide=b.dataset.s;render()});
+  $("scopeSel").value=scope;$("scopeSel").onchange=e=>{ST.scope=e.target.value;ST.lev={};render()};
   document.querySelectorAll("#v-edge input[type=range]").forEach(r=>{
-    r.oninput=()=>{ST.lev[r.dataset.k]=+r.value;const n=evalCombo(Mx,isA,scope,ST.lev),dd=n-base;$("edgeNow").textContent=p1(n);$("edgeDelta").textContent=sgn(dd*100)+"pt";$("edgeDelta").className="delta "+(dd>0.0005?"up":dd<-0.0005?"dn":"mute");$("edgeBar").style.width=(n*100).toFixed(1)+"%";const v=r.parentElement.querySelector(".v");v.textContent=(r.value>0?"+":"")+r.value+"pt";v.className="v "+(r.value>0?"up":r.value<0?"dn":"")};
-    r.onchange=()=>render();});
+    r.oninput=()=>{const k=r.dataset.k,x=+r.value,v=+r.dataset.v;ST.lev[k]=x;
+      const n=evalCombo(Mx,isA,scope,ST.lev),dd=n-base;$("edgeNow").textContent=p1(n);$("edgeDelta").textContent=sgn(dd*100)+"pt";$("edgeDelta").className="delta "+(dd>0.0005?"up":dd<-0.0005?"dn":"mute");
+      const nowEl=document.querySelector(`[data-now="${k}"]`),xEl=document.querySelector(`[data-x="${k}"]`);
+      nowEl.innerHTML=x?`${p0(v)} → <b>${lvShift(v,x/100)}</b>`:`いま <b>${p0(v)}</b>`;xEl.textContent=(x>0?"+":"")+x+"pt";xEl.className="lc-x "+(x>0?"up":x<0?"dn":"")}});
   $("levReset").onclick=()=>{ST.lev={};render()};
   $("levBest").onclick=()=>{ST.lev={};R.rows.slice(0,3).forEach(r=>ST.lev[r.L.k]=5);render()};
 }
@@ -291,10 +310,11 @@ function stateGrid(S,map,team){
 }
 function chainHtml(u,X){
   // ラウンドの流れを分岐で見せる：初動 → 有利/不利 → 勝ち
-  const row=(l,v,sub)=>`<div class="hbar" style="grid-template-columns:9.5em minmax(0,1fr) 3.6em"><span style="font-size:12.5px">${l}${sub?`<small class="mute" style="display:block;font-size:11px">${sub}</small>`:""}</span><span class="t"><i style="width:${(v*100).toFixed(1)}%;background:var(--a)"></i></span><span class="v">${p0(v)}</span></div>`;
-  return `<h3>攻撃ラウンド</h3><div class="bars">${row("初動を取る",u.f_a)}${row("→ 取ったら勝つ",u.a_a,"5v4から")}${row("→ 落ちても勝つ",u.b_a,"4v5から")}${row("設置できる",u.pl)}${row("→ 設置後に勝つ",u.pp,"ポストプラント")}</div>
-  <h3 class="sec">防衛ラウンド</h3><div class="bars">${row("初動を取る",u.f_d)}${row("→ 取ったら勝つ",u.a_d,"5v4から")}${row("→ 落ちても勝つ",u.b_d,"4v5から")}${row("設置される",u.opl)}${row("→ 設置後に取り返す",u.rt,"リテイク")}</div>
-  <h3 class="sec">ピストルと経済</h3><div class="bars">${row("ピストル",u.pis)}${row("→ 勝った後の連取",u.conv)}${row("→ 負けた後の奪取",u.brk)}${row("フルバイ同士",u.ff)}</div>`;
+  let col="var(--atk)";
+  const row=(l,v,sub)=>`<div class="hbar" style="grid-template-columns:9.5em minmax(0,1fr) 3.6em"><span style="font-size:12.5px">${l}${sub?`<small class="mute" style="display:block;font-size:11px">${sub}</small>`:""}</span><span class="t"><i style="width:${(v*100).toFixed(1)}%;background:${col}"></i></span><span class="v">${p0(v)}</span></div>`;
+  const atk=`<h3 style="color:var(--atk)">攻撃ラウンド</h3><div class="bars">${row("初動を取る",u.f_a)}${row("→ 取ったら勝つ",u.a_a,"5v4から")}${row("→ 落ちても勝つ",u.b_a,"4v5から")}${row("設置できる",u.pl)}${row("→ 設置後に勝つ",u.pp,"ポストプラント")}</div>`;col="var(--def)";
+  const def=`<h3 class="sec" style="color:var(--def)">防衛ラウンド</h3><div class="bars">${row("初動を取る",u.f_d)}${row("→ 取ったら勝つ",u.a_d,"5v4から")}${row("→ 落ちても勝つ",u.b_d,"4v5から")}${row("設置される",u.opl)}${row("→ 設置後に取り返す",u.rt,"リテイク")}</div>`;col="var(--mute)";
+  return atk+def+`<h3 class="sec">ピストルと経済</h3><div class="bars">${row("ピストル",u.pis)}${row("→ 勝った後の連取",u.conv)}${row("→ 負けた後の奪取",u.brk)}${row("フルバイ同士",u.ff)}</div>`;
 }
 
 /* ---------- 局面 ---------- */
@@ -458,7 +478,7 @@ function bind(){
   $("muToggle").onclick=()=>{const m=$("matchup"),o=!m.classList.contains("open");m.classList.toggle("open",o);$("muToggle").setAttribute("aria-expanded",o)};
   $("shareBtn").onclick=()=>navigator.clipboard.writeText(location.href).then(()=>toast("この対戦のリンクをコピーしました"),()=>toast("コピーできませんでした"));
   addEventListener("hashchange",()=>{const t=ST.tab;readHash();if(t!==ST.tab)render()});
-  const fix=()=>{document.querySelector(".tabs").style.top=$("matchup").offsetHeight+"px"};new ResizeObserver(fix).observe($("matchup"));fix();
+  const fix=()=>{const h=$("matchup").offsetHeight;document.querySelector(".tabs").style.top=h+"px";document.documentElement.style.setProperty("--stick",(h+document.querySelector(".tabs").offsetHeight)+"px")};new ResizeObserver(fix).observe($("matchup"));fix();
 }
 boot();
 }

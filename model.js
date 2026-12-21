@@ -211,16 +211,26 @@ function pickMaps(pr,bo){
   else{bans=[[2,sorted[0]],[1,sorted[sorted.length-1]]];picks=sorted.slice(1,-1).slice(0,bo)}
   return{sorted,bans,picks};
 }
+// 勝ち筋の局面。side: a=攻撃 / d=防衛 / both=共通。g は画面で同じ行にまとめる局面
 const LEVERS=[
-  {k:"open",n:"初動",d:"ラウンド最初の撃ち合い（ファーストキル）",val:u=>[u.f_a,u.f_d],ap:(q,u,x)=>{q.atk+=x*(u.a_a-u.b_a);q.def+=x*(u.a_d-u.b_d)}},
-  {k:"adv",n:"有利展開の取り切り",d:"ファーストキルを取ったラウンドを勝ち切る",val:u=>[u.a_a,u.a_d],ap:(q,u,x)=>{q.atk+=u.f_a*x;q.def+=u.f_d*x}},
-  {k:"back",n:"不利からの逆転",d:"先に1人落ちたラウンドを取り返す",val:u=>[u.b_a,u.b_d],ap:(q,u,x)=>{q.atk+=(1-u.f_a)*x;q.def+=(1-u.f_d)*x}},
-  {k:"pp",n:"ポストプラント",d:"攻撃側で設置した後に守り切る",val:u=>[u.pp,null],ap:(q,u,x)=>{q.atk+=u.pl*x}},
-  {k:"rt",n:"リテイク",d:"防衛側で設置された後に取り返す",val:u=>[null,u.rt],ap:(q,u,x)=>{q.def+=u.opl*x}},
-  {k:"ff",n:"フルバイの撃ち合い",d:"お互いフルバイのラウンドの勝率",val:u=>[u.ff,null],ap:(q,u,x)=>{q.atk+=u.ffs*x;q.def+=u.ffs*x}},
-  {k:"pis",n:"ピストル",d:"1・13ラウンド目",val:u=>[u.pis,null],ap:(q,u,x)=>{q.pis+=x}},
-  {k:"conv",n:"ピストル後の連取",d:"ピストル勝利後の2・14ラウンド目",val:u=>[u.conv,null],ap:(q,u,x)=>{q.conv+=x}},
+  {k:"open_a",g:"open",side:"a",n:"初動",d:"ラウンド最初の撃ち合い",val:u=>u.f_a,ap:(q,u,x)=>{q.atk+=x*(u.a_a-u.b_a)}},
+  {k:"open_d",g:"open",side:"d",n:"初動",d:"ラウンド最初の撃ち合い",val:u=>u.f_d,ap:(q,u,x)=>{q.def+=x*(u.a_d-u.b_d)}},
+  {k:"adv_a",g:"adv",side:"a",n:"有利展開の取り切り",d:"ファーストキル後に勝ち切る",val:u=>u.a_a,ap:(q,u,x)=>{q.atk+=u.f_a*x}},
+  {k:"adv_d",g:"adv",side:"d",n:"有利展開の取り切り",d:"ファーストキル後に勝ち切る",val:u=>u.a_d,ap:(q,u,x)=>{q.def+=u.f_d*x}},
+  {k:"back_a",g:"back",side:"a",n:"不利からの逆転",d:"先に1人落ちたラウンドを取り返す",val:u=>u.b_a,ap:(q,u,x)=>{q.atk+=(1-u.f_a)*x}},
+  {k:"back_d",g:"back",side:"d",n:"不利からの逆転",d:"先に1人落ちたラウンドを取り返す",val:u=>u.b_d,ap:(q,u,x)=>{q.def+=(1-u.f_d)*x}},
+  {k:"pp",g:"spike",side:"a",n:"ポストプラント",d:"設置後に守り切る",val:u=>u.pp,ap:(q,u,x)=>{q.atk+=u.pl*x}},
+  {k:"rt",g:"spike",side:"d",n:"リテイク",d:"設置された後に取り返す",val:u=>u.rt,ap:(q,u,x)=>{q.def+=u.opl*x}},
+  {k:"ff_a",g:"ff",side:"a",n:"フルバイの撃ち合い",d:"お互いフルバイのラウンド",val:u=>u.ff,ap:(q,u,x)=>{q.atk+=u.ffs*x}},
+  {k:"ff_d",g:"ff",side:"d",n:"フルバイの撃ち合い",d:"お互いフルバイのラウンド",val:u=>u.ff,ap:(q,u,x)=>{q.def+=u.ffs*x}},
+  {k:"pis",g:"pis",side:"both",n:"ピストル",d:"1・13ラウンド目",val:u=>u.pis,ap:(q,u,x)=>{q.pis+=x}},
+  {k:"conv",g:"conv",side:"both",n:"ピストル後の連取",d:"ピストル勝利後の2・14ラウンド目",val:u=>u.conv,ap:(q,u,x)=>{q.conv+=x}},
 ];
+const LEVER_GROUPS=[["open","初動","ラウンド最初の撃ち合い（ファーストキル）"],["adv","有利展開の取り切り","ファーストキルを取ったラウンドを勝ち切る"],["back","不利からの逆転","先に1人落ちたラウンドを取り返す"],["spike","スパイク","攻撃＝ポストプラント／防衛＝リテイク"],["ff","フルバイの撃ち合い","お互いフルバイのラウンドの勝率"],["pis","ピストル","1・13ラウンド目（攻守共通）"],["conv","ピストル後の連取","2・14ラウンド目（攻守共通）"]];
+const SIDE_LABEL={a:"攻撃",d:"防衛",both:"共通"};
+const lname=L=>L.side==="both"?L.n:`${L.n}（${SIDE_LABEL[L.side]}）`;
+// 攻撃／防衛のラウンド勝率そのものを動かす（どちらのサイドを伸ばすべきかの比較用）
+const SIDE_LEVERS={a:{k:"side_a",side:"a",n:"攻撃ラウンド全体",ap:(q,u,x)=>{q.atk+=x}},d:{k:"side_d",side:"d",n:"防衛ラウンド全体",ap:(q,u,x)=>{q.def+=x}}};
 function applyLever(pr,L,x){const q={...pr};L.ap(q,pr.mu,x);for(const k of["atk","def","pis","conv","brk"])q[k]=clamp(q[k],0.02,0.98);return q}
 function edgeEval(M,scope,bo,L,x){
   if(scope!=="series"){const q=L?applyLever(M.probs[scope],L,x):M.probs[scope];return mapWin(q)}
