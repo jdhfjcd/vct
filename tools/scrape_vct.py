@@ -14,30 +14,34 @@ H = {'User-Agent': 'Mozilla/5.0'}
 TODAY = datetime.date.today()
 SINCE = TODAY.replace(year=TODAY.year - YEARS)
 
+# VCT 2027 のパートナー32チーム + 引き続き活動中のチーム
 TEAM_DB = {
-    "Paper Rex": ("624", "paper-rex"), "Gen.G": ("17", "gen-g"),
-    "KIWOOM DRX": ("8185", "kiwoom-drx"), "T1": ("14", "t1"),
-    "ZETA DIVISION": ("5448", "zeta-division"), "TALON": ("8304", "talon"),
-    "Rex Regum Qeon": ("878", "rex-regum-qeon"),
-    "Bleed Esports": ("743", "bleed-esports-community-tournament"),
-    "Global Esports": ("918", "global-esports"),
-    "DetonatioN FocusMe": ("278", "detonation-focusme"),
-    "Sin Prisa Gaming": ("14422", "sin-prisa-gaming"),
+    # Pacific
+    "Paper Rex": ("624", "paper-rex"), "Gen.G": ("17", "gen-g"), "T1": ("14", "t1"),
+    "ZETA DIVISION": ("5448", "zeta-division"), "Rex Regum Qeon": ("878", "rex-regum-qeon"),
+    "Crazy Raccoon": ("277", "crazy-raccoon"), "FULL SENSE": ("4050", "full-sense"),
+    "GAM Esports": ("23700", "gam-esports"),
+    "KIWOOM DRX": ("8185", "kiwoom-drx"), "DetonatioN FocusMe": ("278", "detonation-focusme"),
+    # EMEA
     "Fnatic": ("2593", "fnatic"), "Team Heretics": ("1001", "team-heretics"),
-    "Team Liquid": ("474", "team-liquid"), "Natus Vincere": ("4915", "natus-vincere"),
-    "FUT Esports": ("1184", "fut-esports"), "Karmine Corp": ("8877", "karmine-corp"),
-    "Team Vitality": ("2059", "team-vitality"), "GIANTX": ("14419", "giantx"),
-    "BBL Esports": ("397", "bbl-esports"),
+    "Team Liquid": ("474", "team-liquid"), "FUT Esports": ("1184", "fut-esports"),
+    "Karmine Corp": ("8877", "karmine-corp"), "Team Vitality": ("2059", "team-vitality"),
+    "BBL Esports": ("397", "bbl-esports"), "Gentle Mates": ("12694", "gentle-mates"),
+    "GIANTX": ("14419", "giantx"),
+    # Americas
     "Sentinels": ("2", "sentinels"), "Leviatán": ("2359", "leviat-n"),
     "LOUD": ("6961", "loud"), "G2 Esports": ("11058", "g2-esports"),
-    "Cloud9": ("188", "cloud9"), "NRG": ("1034", "nrg"),
-    "KRÜ Esports": ("2355", "kr-esports"), "Evil Geniuses": ("5248", "evil-geniuses"),
-    "100 Thieves": ("120", "100-thieves"), "FURIA": ("2406", "furia"),
-    "MIBR": ("7386", "mibr"),
-    "EDward Gaming": ("1120", "edward-gaming"), "FunPlus Phoenix": ("11328", "funplus-phoenix"),
-    "Trace Esports": ("12685", "trace-esports"), "Bilibili Gaming": ("12010", "bilibili-gaming"),
-    "Dragon Ranger Gaming": ("11981", "dragon-ranger-gaming"), "Tyloo": ("731", "tyloo"),
-    "Wolves Esports": ("13790", "wolves-esports"), "Nova Esports": ("12064", "nova-esports"),
+    "NRG": ("1034", "nrg"), "KRÜ Esports": ("2355", "kr-esports"),
+    "100 Thieves": ("120", "100-thieves"), "MIBR": ("7386", "mibr"),
+    "Cloud9": ("188", "cloud9"),
+    # China
+    "EDward Gaming": ("1120", "edward-gaming"), "Trace Esports": ("12685", "trace-esports"),
+    "Bilibili Gaming": ("12010", "bilibili-gaming"), "Tyloo": ("731", "tyloo"),
+    "All Gamers": ("1119", "all-gamers"), "JD Gaming": ("13576", "jd-gaming"),
+    "Weibo Gaming": ("1224", "weibo-gaming"), "Xi Lai Gaming": ("13581", "xi-lai-gaming"),
+    "FunPlus Phoenix": ("11328", "funplus-phoenix"),
+    "Dragon Ranger Gaming": ("11981", "dragon-ranger-gaming"),
+    "Nova Esports": ("12064", "nova-esports"),
 }
 ID2TEAM = {v[0]: k for k, v in TEAM_DB.items()}
 

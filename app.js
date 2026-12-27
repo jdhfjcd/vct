@@ -17,7 +17,7 @@ function readHash(){
     if(D.teams[u.get("a")])ST.a=u.get("a");if(D.teams[u.get("b")])ST.b=u.get("b");
     if(["1","3","5"].includes(u.get("bo")))ST.bo=+u.get("bo");
     const la=(u.get("la")||"").split(",").filter(Boolean),lb=(u.get("lb")||"").split(",").filter(Boolean);
-    if(la.length===5)ST.la=la;if(lb.length===5)ST.lb=lb;}
+    if(la.length===5&&D.teams[u.get("a")])ST.la=la;if(lb.length===5&&D.teams[u.get("b")])ST.lb=lb;}
 }
 function writeHash(){
   const u=new URLSearchParams({a:ST.a,b:ST.b,bo:ST.bo,la:ST.la.join(","),lb:ST.lb.join(",")});
@@ -543,7 +543,7 @@ async function boot(){
   {const e={},ms=Object.values(D.matches).sort((a,b)=>a[0]<b[0]?-1:1);
     for(const [d,a,b,sa,sb] of ms){const ra=e[a]??1500,rb=e[b]??1500,ex=1/(1+10**((rb-ra)/400)),s=sa>sb?1:0;e[a]=ra+32*(s-ex);e[b]=rb+32*(ex-s);(ELOH[a]??=[]).push([d,e[a]]);(ELOH[b]??=[]).push([d,e[b]])}}
   ALLP=Object.keys(D.byPlayer).sort((a,b)=>pname(a).localeCompare(pname(b)));
-  const sv=load("vct3.state",null);if(sv){if(D.teams[sv.a])ST.a=sv.a;if(D.teams[sv.b])ST.b=sv.b;if(sv.bo)ST.bo=sv.bo;if(sv.la?.length===5)ST.la=sv.la;if(sv.lb?.length===5)ST.lb=sv.lb}
+  const sv=load("vct3.state",null);if(sv){if(sv.bo)ST.bo=sv.bo;if(D.teams[sv.a]){ST.a=sv.a;if(sv.la?.length===5)ST.la=sv.la}if(D.teams[sv.b]){ST.b=sv.b;if(sv.lb?.length===5)ST.lb=sv.lb}}
   readHash();
   if(ST.la.length!==5)ST.la=defaultLineup(ST.a);if(ST.lb.length!==5)ST.lb=defaultLineup(ST.b);
   $("teamA").innerHTML=$("teamB").innerHTML=teamOptions();
